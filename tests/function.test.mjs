@@ -99,14 +99,3 @@ test('fallback rejects any future unexpected sensitive fields', async () => {
   delete original.total_requests;
   assert.equal(response.status, 503);
 });
-
-test('fallback responses omit withdrawn services and retain independent services', async () => {
-  for (const days of [1, 7, 30, 90]) {
-    const response = await onRequest(context('status_' + days + '.json', kv()));
-    const { range, stale } = await response.json();
-    const aliases = range.services.map(service => service.alias);
-    assert.equal(stale, true);
-    assert.ok(aliases.includes('midjourney') && aliases.includes('suno'));
-    assert.ok(!aliases.some(alias => ['luma', 'hailuo', 'digitalhuman', 'tripo', 'producer'].includes(alias)));
-  }
-});

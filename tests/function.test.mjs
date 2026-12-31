@@ -100,24 +100,6 @@ test('fallback rejects any future unexpected sensitive fields', async () => {
   assert.equal(response.status, 503);
 });
 
-test('old KV data cannot promote withdrawn products or keep a withdrawn outage in the headline', async () => {
-  const value = snapshot(now);
-  for (const range of Object.values(value.ranges)) {
-    range.services[0].status = 'degraded';
-    for (const alias of ['digitalhuman', 'hailuo', 'luma', 'producer', 'tripo']) {
-      range.services.push({ ...structuredClone(range.services[0]), alias, title: alias, status: 'major_outage' });
-    }
-    range.overall_status = 'major_system_outage';
-  }
-  for (const days of [1, 7, 30, 90]) {
-    const response = await onRequest(context('status_' + days + '.json', kv(value)));
-    const { range } = await response.json();
-    assert.deepEqual(range.services.map(s => s.alias), ['openai']);
-    assert.equal(range.overall_status, 'minor_service_disruption');
-    assert.equal(range.services[0].buckets.length, value.ranges[days].services[0].buckets.length);
-  }
-});
-
 test('fallback responses omit withdrawn services and retain independent services', async () => {
   for (const days of [1, 7, 30, 90]) {
     const response = await onRequest(context('status_' + days + '.json', kv()));

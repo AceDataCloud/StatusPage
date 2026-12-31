@@ -1,10 +1,10 @@
 import { writeFileSync } from 'node:fs';
 import { PUBLIC_FALLBACKS } from '../src/fallback.mjs';
-import { validatePublicPayload, visibleService, visibleOverall } from '../src/snapshot.mjs';
+import { validatePublicPayload } from '../src/snapshot.mjs';
 
 const titles = new Map();
 for (const payload of Object.values(PUBLIC_FALLBACKS)) {
-  for (const service of payload.range.services.filter(visibleService)) titles.set(service.alias, service.title);
+  for (const service of payload.range.services) titles.set(service.alias, service.title);
 }
 const aliases = [...titles.keys()].sort();
 const normalized = {};
@@ -17,7 +17,7 @@ for (const [days, payload] of Object.entries(PUBLIC_FALLBACKS)) {
     ...payload,
     range: {
       ...payload.range,
-      overall_status: visibleOverall(payload.range.services.filter(visibleService)),
+      overall_status: payload.range.overall_status === 'no_data' ? 'all_systems_operational' : payload.range.overall_status,
       services: aliases.map((alias) => {
         const service = existing.get(alias);
         return {

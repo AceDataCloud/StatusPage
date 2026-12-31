@@ -113,11 +113,29 @@ function publicService(service) {
   };
 }
 
+// An old KV generation can outlive its catalog. Apply the same exclusions to
+// every range before filling missing buckets, including the static fallback.
+const withdrawn = new Set(['hailuo', 'luma', 'producer', 'tripo', 'digitalhuman']);
+
+export function visibleService(service) {
+  return !withdrawn.has(service.alias);
+}
+
+export function visibleOverall(services) {
+  const states = new Set(services.map(service => service.status));
+  if (states.has('major_outage')) return 'major_system_outage';
+  if (states.has('partial_outage')) return 'partial_system_outage';
+  if (states.has('degraded')) return 'minor_service_disruption';
+  return 'all_systems_operational';
+}
+
 function allPublicServices(snapshot, range) {
   const sourceByAlias = new Map(range.services.map((service) => [service.alias, service]));
   const aliases = new Map();
   for (const candidate of Object.values(snapshot.ranges)) {
-    for (const service of candidate.services) aliases.set(service.alias, service.title);
+    for (const service of candidate.services) {
+      if (visibleService(service)) aliases.set(service.alias, service.title);
+    }
   }
   return [...aliases.entries()].sort(([left], [right]) => left.localeCompare(right)).map(([alias, title]) => {
     const service = sourceByAlias.get(alias);
@@ -144,6 +162,8 @@ export function publicRange(snapshot, days, now = Date.now()) {
   const range = snapshot.ranges[key];
   if (!range) return null;
   const generatedAt = Date.parse(snapshot.generated_at);
+  const services = allPublicServices(snapshot, range);
+  const overall = range.services.every(visibleService) ? range.overall_status : visibleOverall(services);
   const payload = {
     schema_version: snapshot.schema_version,
     generation: snapshot.generation,
@@ -153,8 +173,8 @@ export function publicRange(snapshot, days, now = Date.now()) {
     range: {
       days: range.days,
       bucket_seconds: range.bucket_seconds,
-      overall_status: range.overall_status === 'no_data' ? 'all_systems_operational' : range.overall_status,
-      services: allPublicServices(snapshot, range)
+      overall_status: overall === 'no_data' ? 'all_systems_operational' : overall,
+      services
     }
   };
   return validatePublicPayload(payload);
@@ -177,5 +197,5 @@ export function validatePublicPayload(payload) {
 }
 
 export function responseEtag(payload) {
-  return `"privacy-v2-${payload.generation}-${payload.stale ? 'stale' : 'fresh'}-${payload.range.days}"`;
+  return `"privacy-v2-catalog1-${payload.generation}-${payload.stale ? 'stale' : 'fresh'}-${payload.range.days}"`;
 }
